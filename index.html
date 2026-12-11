@@ -1186,9 +1186,9 @@ async function inviaChunkBLE(char, data, label, pi) {
 async function bleInviaScheda() {
   if(!bConn || !bRx) { bLog('Non connesso!','err'); return; }
   buildJSON_internal();
-  scaricaJSON();
-  await sleep(300);
-  bLog('Backup JSON scaricato.','ok');
+  // scaricaJSON();
+  // await sleep(300);
+  // bLog('Backup JSON scaricato.','ok');
 
   const po = document.getElementById('prog-outer'), pi = document.getElementById('prog-inner');
   po.classList.add('show'); pi.style.width = '0%';
@@ -1244,11 +1244,37 @@ async function bleInviaScheda() {
 }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-function scaricaJSON() {
+async function scaricaJSON() {
   buildJSON_internal();
+  const jsonStr = JSON.stringify(scheda, null, 2);
+  const fileName = 'workout.json';
+
+  // 1. Su iOS / Bluefy apre il menu Condividi -> "Salva su File"
+  if (navigator.canShare && navigator.share) {
+    try {
+      const file = new File([jsonStr], fileName, { type: 'application/json' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: fileName
+        });
+        bLog('JSON esportato tramite menu Condividi.', 'ok');
+        return;
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+    }
+  }
+
+  // 2. Fallback per browser desktop / Android
+  const dataStr = 'data:application/json;charset=utf-8,' + encodeURIComponent(jsonStr);
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(scheda, null, 2)], {type:'application/json'}));
-  a.download = 'workout.json'; a.click();
+  a.href = dataStr;
+  a.download = fileName;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
 }
 
 function caricaJSON(e) {
