@@ -45,6 +45,11 @@ main::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
 .muscoli-grid{display:flex;flex-wrap:wrap;gap:8px;padding:0 20px}
 .muscolo-chip{padding:8px 16px;border-radius:24px;background:var(--card);border:1px solid var(--border);font-size:.82rem;font-weight:500;cursor:pointer;transition:all .2s;user-select:none}
 .muscolo-chip.selected{background:#1a1500;border-color:var(--gold);color:var(--gold)}
+.braccia-check-box{margin:18px 20px 0;padding:12px 14px;background:var(--card);border:1px solid var(--border);border-radius:10px;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;transition:border-color .2s}
+.braccia-check-box.checked{border-color:var(--gold);background:#1a1500}
+.braccia-check-box input[type="checkbox"]{accent-color:var(--gold);width:18px;height:18px;cursor:pointer;flex-shrink:0}
+.braccia-check-text{font-size:.82rem;color:var(--text);line-height:1.35}
+.braccia-check-sub{display:block;font-size:.72rem;color:var(--muted2);margin-top:2px}
 .giorno-tabs{display:flex;gap:0;overflow-x:auto;padding:0 20px;border-bottom:1px solid var(--border);scrollbar-width:none}
 .giorno-tabs::-webkit-scrollbar{display:none}
 .gtab{flex-shrink:0;padding:10px 18px;font-size:.8rem;letter-spacing:1px;font-family:'Bebas Neue',sans-serif;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s}
@@ -472,7 +477,28 @@ function gifPathSrc(nome, gruppo) {
 // ══════════════════════════════════════════════════
 let step = 1, STEPS = 6;
 let scheda = {nome_utente:'USER', giorni:[]};
-let numG = 0, muscG = [], tabMusc = 0, tabEs = 0, esState = [];
+let numG = 0, muscG = [], raggruppaBracciaG = [], tabMusc = 0, tabEs = 0, esState = [];
+const MUSC_BRACCIA = ['Bicipiti', 'Tricipiti', 'Avambracci'];
+
+function formattaTitoloGiorno(ms, raggruppaBraccia, fallbackIndex) {
+  if (!ms || ms.length === 0) return `GIORNO ${fallbackIndex + 1}`;
+  if (!raggruppaBraccia) {
+    return ms.map(m => m.toUpperCase()).join(' & ');
+  }
+  const parti = [];
+  let bracciaAggiunte = false;
+  ms.forEach(m => {
+    if (MUSC_BRACCIA.includes(m)) {
+      if (!bracciaAggiunte) {
+        parti.push('BRACCIA');
+        bracciaAggiunte = true;
+      }
+    } else {
+      parti.push(m.toUpperCase());
+    }
+  });
+  return parti.join(' & ');
+}
 
 // ══════════════════════════════════════════════════
 // CARICA JSON STEP 1
@@ -487,12 +513,20 @@ function caricaJSONStep1(ev) {
       document.getElementById('input-nome').value = p.nome_utente || '';
       numG = p.giorni.length;
       document.querySelectorAll('.day-btn').forEach((b,i) => b.classList.toggle('selected', i+1 === numG));
-      muscG = p.giorni.map(g => {
-        return g.titolo.split('&').map(t => {
+      raggruppaBracciaG = Array.from({length: numG}, () => false);
+      muscG = p.giorni.map((g, idx) => {
+        const res = [];
+        g.titolo.split('&').forEach(t => {
           const raw = t.trim();
           const norm = raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
-          return Object.keys(DB).includes(norm) ? norm : null;
-        }).filter(Boolean);
+          if (norm === 'Braccia') {
+            raggruppaBracciaG[idx] = true;
+            MUSC_BRACCIA.forEach(mb => { if (!res.includes(mb)) res.push(mb); });
+          } else if (Object.keys(DB).includes(norm)) {
+            if (!res.includes(norm)) res.push(norm);
+          }
+        });
+        return res;
       });
       esState = p.giorni.map(g =>
         (g.esercizi || []).map(es => {
@@ -530,7 +564,7 @@ function caricaJSONStep1(ev) {
 
 function clearJSON() {
   scheda = {nome_utente:'USER', giorni:[]};
-  numG = 0; muscG = []; esState = [];
+  numG = 0; muscG = []; raggruppaBracciaG = []; esState = [];
   document.getElementById('input-nome').value = '';
   document.getElementById('load-card-info').textContent = 'Carica il tuo workout.json per modificarlo';
   document.getElementById('btn-clear-json').style.display = 'none';
@@ -593,6 +627,7 @@ const MUSC = ['Pettorali','Schiena','Spalle','Gambe','Glutei','Bicipiti','Tricip
 
 function initMusc() {
   if(muscG.length !== numG) muscG = Array.from({length: numG}, () => []);
+  if(raggruppaBracciaG.length !== numG) raggruppaBracciaG = Array.from({length: numG}, () => false);
   tabMusc = 0; renderMuscTabs(); renderMuscPanel();
 }
 
@@ -609,18 +644,33 @@ function renderMuscTabs() {
 
 function renderMuscPanel() {
   const sel = muscG[tabMusc] || [];
+  const chk = !!raggruppaBracciaG[tabMusc];
+  const titoloAnteprima = formattaTitoloGiorno(sel, chk, tabMusc);
+
   document.getElementById('musc-panel').innerHTML = `
     <div style="font-size:.8rem;color:var(--muted2);margin-bottom:14px">
       Gruppi muscolari per <strong style="color:var(--text)">Giorno ${tabMusc+1}</strong>
     </div>
     <div class="muscoli-grid">
       ${MUSC.map(m => `<div class="muscolo-chip ${sel.includes(m)?'selected':''}" onclick="togMusc('${m}')">${m}${sel.includes(m)?' ✓':''}</div>`).join('')}
-    </div>`;
+    </div>
+    <label class="braccia-check-box ${chk?'checked':''}">
+      <input type="checkbox" ${chk?'checked':''} onchange="togBracciaTitolo(this.checked)">
+      <div class="braccia-check-text">
+        Scrivi <strong>BRACCIA</strong> nel titolo
+        <span class="braccia-check-sub">Sostituisce Bicipiti, Tricipiti e/o Avambracci con "BRACCIA" • Anteprima: <strong style="color:var(--gold)">${titoloAnteprima}</strong></span>
+      </div>
+    </label>`;
 }
 
 function togMusc(m) {
   const s = muscG[tabMusc], i = s.indexOf(m);
   if(i >= 0) s.splice(i, 1); else s.push(m);
+  renderMuscPanel();
+}
+
+function togBracciaTitolo(val) {
+  raggruppaBracciaG[tabMusc] = val;
   renderMuscPanel();
 }
 
@@ -1019,7 +1069,7 @@ function buildJSON_internal() {
   scheda.giorni = [];
   for(let i = 0; i < numG; i++) {
     const ms = muscG[i] || [];
-    const titolo = ms.map(m => m.toUpperCase()).join(' & ') || `GIORNO ${i+1}`;
+    const titolo = formattaTitoloGiorno(ms, !!raggruppaBracciaG[i], i);
     const esercizi = (esState[i] || []).map(es => {
       let nomeOut;
       if(es.tipo === 'circuito') {
