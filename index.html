@@ -1241,6 +1241,9 @@ async function bleInviaScheda() {
   } catch(e) { bLog('Errore DONE: ' + e.message,'err'); }
 
   setTimeout(() => po.classList.remove('show'), 2000);
+
+  // 4. Salva automaticamente il backup JSON a invio completato
+  await scaricaJSON();
 }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
